@@ -36,18 +36,18 @@ jobs:
               # Find all .xlsx and .xls files inside this specific folder
               files = glob.glob(os.path.join(folder, "*.xlsx")) + glob.glob(os.path.join(folder, "*.xls"))
 
-              if len(files) > 2:
+              if len(files) > 4:
                   # Sort files by their latest Git commit timestamp (newest first)
                   files.sort(
                       key=lambda f: int(subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", f]).strip() or 0),
                       reverse=True
                   )
                   # Keep the 2 newest files in this folder and delete the rest
-                  for old_file in files[2:]:
+                  for old_file in files[4:]:
                       print(f"Deleting older file: {old_file}")
                       os.remove(old_file)
               else:
-                  print(f"[{folder}] 2 or fewer Excel files found. Nothing to delete.")
+                  print(f"[{folder}] 4 or fewer Excel files found. Nothing to delete.")
           '
 
       - name: Commit and push changes

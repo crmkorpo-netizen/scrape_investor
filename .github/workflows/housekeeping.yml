@@ -2,8 +2,6 @@ name: Clean Up Old Excel Files
 
 on:
   schedule:
-    # Runs at 19:00 UTC every Tuesday (2) and Thursday (4)
-    # Equivalent to 03:00 AM GMT+8 every Wednesday and Friday
     - cron: '0 19 * * 5'
   workflow_dispatch: # Keeps the manual "Run workflow" button enabled for testing
   # Run automatically whenever a file is pushed to categorize_news on main
@@ -12,23 +10,29 @@ permissions:
   contents: write
 
 jobs:
-  cleanup:
+  cleanup-excel:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0 # Required so Git can read commit history to find the newest files
 
-      - name: Delete all Excel files except the 2 newest per folder
+      - name: Delete old Excel files with custom limits per folder
         run: |
           python3 -c '
           import glob, os, subprocess
 
-          # List of folders to check (current root folder and categorize_news)
-          folders = [".", "categorized_news"]
+          # Map each folder to the number of newest Excel files to keep
+          folder_limits = {
+              ".": 4,
+              "categorize_news": 2
+          }
 
-          for folder in folders:
+          for folder, keep_count in folder_limits.items():
               if not os.path.isdir(folder):
                   print(f"Folder not found: {folder}")
                   continue
@@ -36,23 +40,23 @@ jobs:
               # Find all .xlsx and .xls files inside this specific folder
               files = glob.glob(os.path.join(folder, "*.xlsx")) + glob.glob(os.path.join(folder, "*.xls"))
 
-              if len(files) > 4:
+              if len(files) > keep_count:
                   # Sort files by their latest Git commit timestamp (newest first)
                   files.sort(
                       key=lambda f: int(subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", f]).strip() or 0),
                       reverse=True
                   )
-                  # Keep the 2 newest files in this folder and delete the rest
-                  for old_file in files[4:]:
+                  # Keep the newest files up to keep_count and delete the rest
+                  for old_file in files[keep_count:]:
                       print(f"Deleting older file: {old_file}")
                       os.remove(old_file)
               else:
-                  print(f"[{folder}] 4 or fewer Excel files found. Nothing to delete.")
+                  print(f"[{folder}] {keep_count} or fewer Excel files found. Nothing to delete.")
           '
 
       - name: Commit and push changes
         run: |
           git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@://github.com"
+          git config --global user.email "github-actions[bot]@https://github.com"
           git add .
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Keep 2 newest Excel files per folder and remove older ones" && git push)
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Clean up old Excel files per folder limits" && git push)
